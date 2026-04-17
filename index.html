@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Type-0 (MSX remake)</title>
+<style>
+body {
+  background: #000;
+  color: #0f0;
+  font-family: monospace;
+  text-align: center;
+}
+canvas {
+  image-rendering: pixelated;
+  border: 3px solid #444;
+  margin-top: 20px;
+}
+</style>
+</head>
+<body>
+
+<h2>TYPE-0 (MSX Remake)</h2>
+<canvas id="game" width="352" height="352"></canvas>
+<div style="margin-top:10px;color:#0f0;">
+Arrow Keys : Move &nbsp;&nbsp;|&nbsp;&nbsp; Space : Reset &nbsp;&nbsp;|&nbsp;&nbsp; Z : Undo
+</div>
+
+<script>
+
+const canvas = document.getElementById("game")
+const ctx = canvas.getContext("2d")
+
+const TILE = 32
+const GRID = 11
+
+const EMPTY = 0
+const CIRCLE = 1
+const BLOCK = 2
+const WALL = 3
+const GOAL = 4
+
+let map = [
+[3,3,3,3,3,3,3,3,3,3,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,0,0,1,0,0,0,1,0,0,3],
+[3,0,0,0,4,0,0,0,0,0,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,0,0,1,0,0,0,1,0,0,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,0,0,0,0,0,0,0,0,0,3],
+[3,3,3,3,3,3,3,3,3,3,3]
+]
+
+const originalMap = JSON.parse(JSON.stringify(map))
+
+let player = {x:1,y:1,dir:0}
+const initialPlayer = {x:1,y:1,dir:0}
+
+let cleared = false
+
+// 履歴
+let history = []
+
+function saveState(){
+history.push({
+map: JSON.parse(JSON.stringify(map)),
+player: {...player},
+cleared
+})
+}
+
+function undo(){
+if(history.length === 0) return
+let state = history.pop()
+map = state.map
+player = state.player
+cleared = state.cleared
+draw()
+}
+
+function draw(){
+
+ctx.fillStyle = "black"
+ctx.fillRect(0,0,canvas.width,canvas.height)
+
+for(let y=0;y<GRID;y++){
+for(let x=0;x<GRID;x++){
+
+let v = map[y][x]
+
+if(v === WALL){
+ctx.fillStyle = "#333"
+ctx.fillRect(x*TILE,y*TILE,TILE,TILE)
+}
+
+if(v === GOAL){
+ctx.strokeStyle = "red"
+ctx.strokeRect(x*TILE+4,y*TILE+4,TILE-8,TILE-8)
+}
+
+if(v === CIRCLE){
+ctx.fillStyle = "#0ff"
+ctx.beginPath()
+ctx.arc(x*TILE+16,y*TILE+16,10,0,Math.PI*2)
+ctx.fill()
+}
+
+if(v === BLOCK){
+ctx.fillStyle = "#ff0"
+ctx.fillRect(x*TILE+6,y*TILE+6,20,20)
+}
+
+}
+}
+
+// player
+ctx.fillStyle = "white"
+ctx.beginPath()
+
+let px = player.x*TILE
+let py = player.y*TILE
+
+if(player.dir === 0){
+ctx.moveTo(px+16,py+6)
+ctx.lineTo(px+26,py+26)
+ctx.lineTo(px+6,py+26)
+}
+
+if(player.dir === 1){
+ctx.moveTo(px+26,py+16)
+ctx.lineTo(px+6,py+6)
+ctx.lineTo(px+6,py+26)
+}
+
+if(player.dir === 2){
+ctx.moveTo(px+16,py+26)
+ctx.lineTo(px+26,py+6)
+ctx.lineTo(px+6,py+6)
+}
+
+if(player.dir === 3){
+ctx.moveTo(px+6,py+16)
+ctx.lineTo(px+26,py+6)
+ctx.lineTo(px+26,py+26)
+}
+
+ctx.fill()
+
+// CLEAR表示
+if(cleared){
+ctx.fillStyle = "rgba(0,0,0,0.7)"
+ctx.fillRect(0,120,352,80)
+
+ctx.fillStyle = "#0f0"
+ctx.font = "20px monospace"
+ctx.textAlign = "center"
+ctx.fillText("STAGE CLEAR!",176,150)
+ctx.font = "14px monospace"
+ctx.fillText("PRESS SPACE",176,175)
+}
+
+}
+
+function move(dx,dy){
+
+saveState()
+
+let tx = player.x + dx
+let ty = player.y + dy
+let v = map[ty][tx]
+
+if(v === WALL) return
+
+if(v === EMPTY){
+player.x += dx
+player.y += dy
+}
+
+if(v === CIRCLE || v === BLOCK){
+let nx = tx
+let ny = ty
+
+while(map[ny+dy][nx+dx] === EMPTY){
+nx += dx
+ny += dy
+}
+
+if(nx !== tx || ny !== ty){
+map[ny][nx] = map[ty][tx]
+map[ty][tx] = EMPTY
+player.x += dx
+player.y += dy
+}
+}
+
+if(v === GOAL){
+let gx = tx
+let gy = ty
+let nx = gx + dx
+let ny = gy + dy
+
+if(map[ny][nx] !== CIRCLE && map[ny][nx] !== BLOCK){
+return
+}
+
+while(map[ny][nx] === CIRCLE || map[ny][nx] === BLOCK){
+if(map[ny][nx] === CIRCLE){
+map[ny][nx] = BLOCK
+}
+nx += dx
+ny += dy
+}
+
+if(map[ny][nx] !== EMPTY) return
+
+map[gy][gx] = EMPTY
+map[ny][nx] = GOAL
+
+player.x += dx
+player.y += dy
+}
+
+checkClear()
+draw()
+
+}
+
+function reset(){
+map = JSON.parse(JSON.stringify(originalMap))
+player = {...initialPlayer}
+cleared = false
+history = []
+draw()
+}
+
+function checkClear(){
+for(let y=0;y<GRID;y++){
+for(let x=0;x<GRID;x++){
+if(map[y][x] === CIRCLE){
+return
+}
+}
+}
+cleared = true
+}
+
+window.addEventListener("keydown",e=>{
+
+if(e.code === "Space"){ reset(); return }
+if(e.key === "z" || e.key === "Z"){ undo(); return }
+
+if(e.key === "ArrowUp"){ player.dir = 0; move(0,-1) }
+if(e.key === "ArrowRight"){ player.dir = 1; move(1,0) }
+if(e.key === "ArrowDown"){ player.dir = 2; move(0,1) }
+if(e.key === "ArrowLeft"){ player.dir = 3; move(-1,0) }
+
+})
+
+
+draw()
+
+</script>
+
+</body>
+</html>
